@@ -12,6 +12,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
 import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -44,6 +45,10 @@ class BikerentWorkflowTest {
 
     @Test
     void fullRentalTrackingReturnAndPickupWorkflow() throws Exception {
+        // 0. Health check
+        mockMvc.perform(get("/api/health"))
+                .andExpect(status().isOk());
+
         // 1. Register new customer
         String regBody = objectMapper.writeValueAsString(Map.of(
                 "name", "Test Rider",
@@ -67,11 +72,12 @@ class BikerentWorkflowTest {
         assertThat(bikes.size()).isGreaterThanOrEqualTo(6);
         long bikeId = bikes.get(0).get("id").asLong();
 
-        // 3. Book bike
+        // 3. Book bike (using HTML datetime-local yyyy-MM-ddTHH:mm format)
+        DateTimeFormatter htmlDateFmt = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm");
         String bookBody = objectMapper.writeValueAsString(Map.of(
                 "bikeId", bikeId,
-                "startTime", LocalDateTime.now().toString(),
-                "endTime", LocalDateTime.now().plusHours(4).toString(),
+                "startTime", LocalDateTime.now().format(htmlDateFmt),
+                "endTime", LocalDateTime.now().plusHours(4).format(htmlDateFmt),
                 "permittedAreaName", "Central Bengaluru",
                 "permittedCenterLat", 12.9716,
                 "permittedCenterLng", 77.5946,
@@ -189,5 +195,14 @@ class BikerentWorkflowTest {
         mockMvc.perform(get("/api/admin/summary")
                         .header("X-Auth-Token", adminToken))
                 .andExpect(status().isOk());
+
+        // 12. Logout revokes token
+        mockMvc.perform(post("/api/auth/logout")
+                        .header("X-Auth-Token", customerToken))
+                .andExpect(status().isNoContent());
+
+        mockMvc.perform(get("/api/auth/me")
+                        .header("X-Auth-Token", customerToken))
+                .andExpect(status().isUnauthorized());
     }
 }

@@ -7,12 +7,18 @@ import com.bikerent.model.Role;
 import com.bikerent.model.User;
 import com.bikerent.repository.DriverRepository;
 import com.bikerent.repository.UserRepository;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.time.Instant;
 import java.util.Arrays;
-import java.util.Map;
-import java.util.UUID;
+import java.util.Base64;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 @Service
@@ -20,11 +26,19 @@ public class AuthService {
 
     private final UserRepository userRepository;
     private final DriverRepository driverRepository;
-    private final Map<String, Long> tokenStore = new ConcurrentHashMap<>();
+    private final byte[] secretKey;
+    private final long ttlSeconds;
+    private final Set<String> revokedTokens = ConcurrentHashMap.newKeySet();
 
-    public AuthService(UserRepository userRepository, DriverRepository driverRepository) {
+    public AuthService(
+            UserRepository userRepository,
+            DriverRepository driverRepository,
+            @Value("${bikerent.auth.secret:bikerent-dev-secret-change-in-production-2026}") String secret,
+            @Value("${bikerent.auth.ttl-hours:168}") long ttlHours) {
         this.userRepository = userRepository;
         this.driverRepository = driverRepository;
+        this.secretKey = secret.getBytes(StandardCharsets.UTF_8);
+        this.ttlSeconds = ttlHours * 3600L;
     }
 
     @Transactional
@@ -87,8 +101,9 @@ public class AuthService {
     }
 
     public void logout(String token) {
-        if (token != null) {
-            tokenStore.remove(extractToken(token));
+        String extracted = extractToken(token);
+        if (extracted != null && !extracted.isBlank()) {
+            revokedTokens.add(extracted);
         }
     }
 
@@ -97,10 +112,11 @@ public class AuthService {
         if (token == null || token.isBlank()) {
             throw ApiException.unauthorized("Authentication required. Please log in.");
         }
-        Long userId = tokenStore.get(token);
-        if (userId == null) {
-            throw ApiException.unauthorized("Session expired or invalid. Please log in again.");
+        if (revokedTokens.contains(token)) {
+            throw ApiException.unauthorized("Session logged out. Please log in again.");
         }
+
+        Long userId = verifyTokenAndExtractUserId(token);
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> ApiException.unauthorized("User account not found."));
 
@@ -122,9 +138,51 @@ public class AuthService {
     }
 
     private String issueToken(User user) {
-        String token = UUID.randomUUID().toString();
-        tokenStore.put(token, user.getId());
-        return token;
+        long exp = Instant.now().getEpochSecond() + ttlSeconds;
+        String payload = user.getId() + ":" + user.getRole().name() + ":" + exp;
+        String encodedPayload = Base64.getUrlEncoder().withoutPadding()
+                .encodeToString(payload.getBytes(StandardCharsets.UTF_8));
+        String signature = sign(encodedPayload);
+        return encodedPayload + "." + signature;
+    }
+
+    private Long verifyTokenAndExtractUserId(String token) {
+        String[] parts = token.split("\\.");
+        if (parts.length != 2) {
+            throw ApiException.unauthorized("Invalid session token. Please log in again.");
+        }
+        String expectedSig = sign(parts[0]);
+        if (!MessageDigest.isEqual(expectedSig.getBytes(StandardCharsets.UTF_8), parts[1].getBytes(StandardCharsets.UTF_8))) {
+            throw ApiException.unauthorized("Invalid token signature. Please log in again.");
+        }
+        try {
+            String decoded = new String(Base64.getUrlDecoder().decode(parts[0]), StandardCharsets.UTF_8);
+            String[] fields = decoded.split(":");
+            if (fields.length != 3) {
+                throw ApiException.unauthorized("Malformed session token.");
+            }
+            long userId = Long.parseLong(fields[0]);
+            long exp = Long.parseLong(fields[2]);
+            if (Instant.now().getEpochSecond() > exp) {
+                throw ApiException.unauthorized("Session expired. Please log in again.");
+            }
+            return userId;
+        } catch (ApiException ex) {
+            throw ex;
+        } catch (Exception ex) {
+            throw ApiException.unauthorized("Corrupted session token. Please log in again.");
+        }
+    }
+
+    private String sign(String data) {
+        try {
+            Mac mac = Mac.getInstance("HmacSHA256");
+            mac.init(new SecretKeySpec(secretKey, "HmacSHA256"));
+            byte[] raw = mac.doFinal(data.getBytes(StandardCharsets.UTF_8));
+            return Base64.getUrlEncoder().withoutPadding().encodeToString(raw);
+        } catch (Exception e) {
+            throw new IllegalStateException("Failed to sign auth token", e);
+        }
     }
 
     private String extractToken(String header) {

@@ -8,6 +8,7 @@ com\bikerent\model\TrackingSource.class
 com\bikerent\repository\PickupRequestRepository.class
 com\bikerent\controller\AuthController.class
 com\bikerent\dto\ApiDtos$TrackLocationRequest.class
+com\bikerent\controller\HealthController.class
 com\bikerent\dto\ApiDtos$BookingDto.class
 com\bikerent\dto\ApiDtos$RegisterRequest.class
 com\bikerent\model\BikeStatus.class
