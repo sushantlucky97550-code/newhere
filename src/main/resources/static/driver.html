@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>BIKERENT — Driver Pickup Dashboard</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+    <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+<nav class="navbar">
+    <div class="brand">
+        <div class="brand-mark">BR</div>
+        <span>BIKERENT <span style="color:var(--accent);font-size:0.75rem;">DRIVER</span></span>
+    </div>
+    <div class="nav-links" id="drv-nav-tabs">
+        <button class="nav-tab active" data-tab="available" onclick="switchTab('available')">Pickup Pool</button>
+        <button class="nav-tab" data-tab="my" onclick="switchTab('my')">My Active Pickups</button>
+        <button class="nav-tab" data-tab="history" onclick="switchTab('history')">Delivered History</button>
+    </div>
+    <div class="nav-user">
+        <span class="role-pill" id="nav-driver-name">DRIVER</span>
+        <button class="btn btn-secondary btn-sm" onclick="logoutUser()">Logout</button>
+    </div>
+</nav>
+
+<main class="container">
+    <div class="flex-between mb-2">
+        <div>
+            <h1 id="driver-heading">Driver Operations</h1>
+            <p class="text-muted" id="driver-meta">Accept nearby motorcycle pickup requests and return them to a fleet hub.</p>
+        </div>
+        <div class="flex gap-sm">
+            <button class="btn btn-secondary btn-sm" id="toggle-avail-btn" onclick="toggleAvailability()">Status: Available</button>
+            <button class="btn btn-primary btn-sm" onclick="refreshDriverData()">Refresh Requests</button>
+        </div>
+    </div>
+
+    <div class="grid-4 mb-2">
+        <div class="stat-card">
+            <div class="stat-label">Available Pickups</div>
+            <div class="stat-value accent" id="drv-stat-avail">0</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-label">My Active Jobs</div>
+            <div class="stat-value" id="drv-stat-active">0</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-label">Delivered Today</div>
+            <div class="stat-value" id="drv-stat-delivered">0</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-label">Active Zone</div>
+            <div class="stat-value" id="drv-stat-zone" style="font-size:1rem; padding-top:0.5rem;">—</div>
+        </div>
+    </div>
+
+    <!-- Map Overview -->
+    <div class="glass-card mb-2">
+        <div class="flex-between mb-1">
+            <div>
+                <h3>Live Pickup &amp; Driver Location Map</h3>
+                <p class="text-muted">Green = Your Driver Location (click map to relocate) · Amber = Pending Pickups · Blue = Your Assigned Pickups</p>
+            </div>
+        </div>
+        <div id="driver-map" class="map-box map-box-sm"></div>
+    </div>
+
+    <!-- AVAILABLE REQUESTS -->
+    <section id="sec-available" class="section active">
+        <div class="glass-card">
+            <h2 class="mb-1">Available Nearby Pickup Requests</h2>
+            <p class="text-muted mb-2">Any available driver can accept a pending request. Once accepted, it is locked to you.</p>
+            <div id="available-requests-list" class="grid-2"></div>
+        </div>
+    </section>
+
+    <!-- MY ACTIVE PICKUPS -->
+    <section id="sec-my" class="section">
+        <div class="glass-card">
+            <h2 class="mb-1">My Accepted &amp; Collected Pickups</h2>
+            <p class="text-muted mb-2">Mark the motorcycle collected at the parking spot, then mark delivered once placed back at a hub.</p>
+            <div id="my-active-list" class="grid-2"></div>
+        </div>
+    </section>
+
+    <!-- DELIVERED HISTORY -->
+    <section id="sec-history" class="section">
+        <div class="glass-card">
+            <h2 class="mb-1">Completed Deliveries</h2>
+            <div class="table-wrap mt-1">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Request #</th>
+                            <th>Motorcycle</th>
+                            <th>Picked Up From</th>
+                            <th>Delivered Hub</th>
+                            <th>Delivered At</th>
+                        </tr>
+                    </thead>
+                    <tbody id="delivered-history-body"></tbody>
+                </table>
+            </div>
+        </div>
+    </section>
+</main>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="/js/api.js"></script>
+<script>
+    let driverProfile = null;
+    let availableRequests = [];
+    let myRequests = [];
+    let driverMap = null, driverLayer = null;
+
+    async function init() {
+        const session = await ensureRole('DRIVER');
+        if (!session) return;
+        document.getElementById('nav-driver-name').textContent = session.user.name;
+        await refreshDriverData();
+    }
+
+    function switchTab(tab) {
+        document.querySelectorAll('#drv-nav-tabs .nav-tab').forEach(b => {
+            b.classList.toggle('active', b.dataset.tab === tab);
+        });
+        document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));
+        document.getElementById('sec-' + tab).classList.add('active');
+    }
+
+    async function refreshDriverData() {
+        try {
+            const [profile, avail, mine] = await Promise.all([
+                API.get('/api/driver/profile'),
+                API.get('/api/driver/pickup-requests/available'),
+                API.get('/api/driver/pickup-requests/my')
+            ]);
+            driverProfile = profile;
+            availableRequests = avail;
+            myRequests = mine;
+
+            renderDriverHeader();
+            renderDriverMap();
+            renderAvailableList();
+            renderMyActiveList();
+            renderDeliveredHistory();
+        } catch (err) {
+            showToast(err.message, 'error');
+        }
+    }
+
+    function renderDriverHeader() {
+        if (!driverProfile) return;
+        document.getElementById('driver-heading').textContent = `Driver: ${driverProfile.user.name}`;
+        document.getElementById('driver-meta').textContent =
+            `Vehicle: ${driverProfile.vehicleInfo} · License: ${driverProfile.licenseNumber}`;
+        document.getElementById('drv-stat-zone').textContent = driverProfile.activeZone || 'Citywide';
+
+        const btn = document.getElementById('toggle-avail-btn');
+        btn.textContent = driverProfile.available ? 'Status: Available' : 'Status: Busy / Offline';
+        btn.className = driverProfile.available ? 'btn btn-success btn-sm' : 'btn btn-secondary btn-sm';
+
+        const activeJobs = myRequests.filter(r => r.status === 'ACCEPTED' || r.status === 'COLLECTED');
+        const deliveredJobs = myRequests.filter(r => r.status === 'DELIVERED');
+        document.getElementById('drv-stat-avail').textContent = availableRequests.length;
+        document.getElementById('drv-stat-active').textContent = activeJobs.length;
+        document.getElementById('drv-stat-delivered').textContent = deliveredJobs.length;
+    }
+
+    async function toggleAvailability() {
+        if (!driverProfile) return;
+        try {
+            await API.put('/api/driver/location', {
+                currentLat: driverProfile.currentLat,
+                currentLng: driverProfile.currentLng,
+                available: !driverProfile.available
+            });
+            showToast('Driver availability updated.', 'success');
+            await refreshDriverData();
+        } catch (err) {
+            showToast(err.message, 'error');
+        }
+    }
+
+    function renderDriverMap() {
+        if (!driverProfile) return;
+        if (!driverMap) {
+            driverMap = L.map('driver-map').setView([driverProfile.currentLat, driverProfile.currentLng], 12);
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                attribution: '&copy; OpenStreetMap'
+            }).addTo(driverMap);
+            driverLayer = L.layerGroup().addTo(driverMap);
+
+            driverMap.on('click', async (e) => {
+                try {
+                    await API.put('/api/driver/location', {
+                        currentLat: e.latlng.lat,
+                        currentLng: e.latlng.lng,
+                        available: driverProfile.available
+                    });
+                    showToast('Driver GPS position updated!', 'success');
+                    await refreshDriverData();
+                } catch (err) {
+                    showToast(err.message, 'error');
+                }
+            });
+        }
+        driverLayer.clearLayers();
+
+        L.marker([driverProfile.currentLat, driverProfile.currentLng], {
+            icon: createPinIcon('#10b981', 'YOU (Driver)')
+        }).addTo(driverLayer).bindPopup(`<b>${driverProfile.user.name}</b><br>${driverProfile.vehicleInfo}`);
+
+        availableRequests.forEach(r => {
+            L.marker([r.pickupLat, r.pickupLng], {
+                icon: createPinIcon('#f59e0b', `Pickup #${r.id} · ${r.bike.modelName}`)
+            }).addTo(driverLayer).bindPopup(`<b>Pending Pickup #${r.id}</b><br>${r.bike.registrationNumber}<br>${r.pickupAddress}`);
+        });
+
+        myRequests.filter(r => r.status !== 'DELIVERED').forEach(r => {
+            L.marker([r.pickupLat, r.pickupLng], {
+                icon: createPinIcon('#00d2ff', `My Job #${r.id} (${r.status})`)
+            }).addTo(driverLayer).bindPopup(`<b>My Pickup #${r.id}</b><br>${r.bike.modelName}<br>${r.pickupAddress}`);
+        });
+    }
+
+    function renderAvailableList() {
+        const container = document.getElementById('available-requests-list');
+        if (!availableRequests.length) {
+            container.innerHTML = `<div class="text-muted">No pending pickup requests right now. When a customer returns a bike, it will appear here.</div>`;
+            return;
+        }
+        container.innerHTML = availableRequests.map(r => {
+            const dist = haversineKm(driverProfile.currentLat, driverProfile.currentLng, r.pickupLat, r.pickupLng);
+            return `
+            <div class="glass-card" style="background:rgba(255,255,255,0.03);">
+                <div class="flex-between">
+                    <span class="badge badge-pending">PENDING PICKUP #${r.id}</span>
+                    <span class="text-accent"><strong>${dist} km away</strong></span>
+                </div>
+                <h3 class="mt-1">${r.bike.brand} ${r.bike.modelName} (${r.bike.registrationNumber})</h3>
+                <div class="text-muted mt-1">Parked At: <strong style="color:#fff;">${r.pickupAddress}</strong></div>
+                <div class="text-muted">Coords: ${r.pickupLat.toFixed(4)}, ${r.pickupLng.toFixed(4)}</div>
+                <div class="text-muted">Customer: ${r.customerName} (${r.customerPhone})</div>
+                <div class="mt-2 flex" style="justify-content:flex-end;">
+                    <button class="btn btn-primary" onclick="acceptRequest(${r.id})">Accept Pickup Request</button>
+                </div>
+            </div>`;
+        }).join('');
+    }
+
+    function renderMyActiveList() {
+        const active = myRequests.filter(r => r.status === 'ACCEPTED' || r.status === 'COLLECTED');
+        const container = document.getElementById('my-active-list');
+        if (!active.length) {
+            container.innerHTML = `<div class="text-muted">You have no active assigned pickups. Accept one from the Pickup Pool tab.</div>`;
+            return;
+        }
+        container.innerHTML = active.map(r => `
+            <div class="glass-card" style="background:rgba(0,210,255,0.04); border-color:var(--border-accent);">
+                <div class="flex-between">
+                    <span class="${badgeClass(r.status)}">${r.status}</span>
+                    <span class="text-muted">Request #${r.id}</span>
+                </div>
+                <h3 class="mt-1">${r.bike.brand} ${r.bike.modelName} (${r.bike.registrationNumber})</h3>
+                <div class="text-muted mt-1">Pickup Address: <strong style="color:#fff;">${r.pickupAddress}</strong></div>
+                <div class="text-muted">Accepted At: ${formatDateTime(r.acceptedAt)}</div>
+                ${r.collectedAt ? `<div class="text-muted">Collected At: ${formatDateTime(r.collectedAt)}</div>` : ''}
+                <div class="mt-2 flex gap-sm" style="flex-wrap:wrap; align-items:center;">
+                    ${r.status === 'ACCEPTED'
+                        ? `<button class="btn btn-warning" onclick="collectBike(${r.id})">Mark as Collected</button>`
+                        : `
+                            <select id="hub-select-${r.id}" class="form-control" style="flex:1; min-width:190px;">
+                                <option value="0">MG Road Central Hub</option>
+                                <option value="1">Indiranagar 100ft Hub</option>
+                                <option value="2">Koramangala 4th Block Hub</option>
+                                <option value="4">Whitefield ITPL Hub</option>
+                            </select>
+                            <button class="btn btn-success" onclick="deliverBike(${r.id})">Mark Delivered (Re-enable Bike)</button>
+                        `}
+                </div>
+            </div>
+        `).join('');
+    }
+
+    function renderDeliveredHistory() {
+        const delivered = myRequests.filter(r => r.status === 'DELIVERED');
+        document.getElementById('delivered-history-body').innerHTML = delivered.length ? delivered.map(r => `
+            <tr>
+                <td>#${r.id}</td>
+                <td><strong>${r.bike.brand} ${r.bike.modelName}</strong> (${r.bike.registrationNumber})</td>
+                <td>${r.pickupAddress}</td>
+                <td>${r.deliveryHubAddress || 'Central Hub'}</td>
+                <td>${formatDateTime(r.deliveredAt)}</td>
+            </tr>
+        `).join('') : `<tr><td colspan="5" class="text-muted">No completed deliveries yet.</td></tr>`;
+    }
+
+    async function acceptRequest(id) {
+        try {
+            await API.post(`/api/driver/pickup-requests/${id}/accept`);
+            showToast(`Accepted Pickup Request #${id}!`, 'success');
+            await refreshDriverData();
+            switchTab('my');
+        } catch (err) {
+            showToast(err.message, 'error');
+            await refreshDriverData();
+        }
+    }
+
+    async function collectBike(id) {
+        try {
+            await API.post(`/api/driver/pickup-requests/${id}/collect`);
+            showToast(`Bike marked as COLLECTED for Request #${id}.`, 'success');
+            await refreshDriverData();
+        } catch (err) {
+            showToast(err.message, 'error');
+        }
+    }
+
+    async function deliverBike(id) {
+        const idx = Number(document.getElementById(`hub-select-${id}`).value);
+        const zone = PRESET_ZONES[idx];
+        try {
+            await API.post(`/api/driver/pickup-requests/${id}/deliver`, {
+                deliveryLat: zone.lat,
+                deliveryLng: zone.lng,
+                deliveryHubAddress: zone.name
+            });
+            showToast(`Bike delivered to ${zone.name} and marked AVAILABLE again!`, 'success');
+            await refreshDriverData();
+        } catch (err) {
+            showToast(err.message, 'error');
+        }
+    }
+
+    init();
+</script>
+</body>
+</html>

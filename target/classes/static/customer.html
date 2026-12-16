@@ -1,0 +1,915 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>BIKERENT — Customer Dashboard</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+    <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+<nav class="navbar">
+    <div class="brand">
+        <div class="brand-mark">BR</div>
+        <span>BIKERENT</span>
+    </div>
+    <div class="nav-links" id="cust-nav-tabs">
+        <button class="nav-tab active" data-tab="home" onclick="switchSection('home')">Home</button>
+        <button class="nav-tab" data-tab="bikes" onclick="switchSection('bikes')">Motorcycles</button>
+        <button class="nav-tab" data-tab="active" onclick="switchSection('active')">Active Rental</button>
+        <button class="nav-tab" data-tab="bookings" onclick="switchSection('bookings')">My Bookings</button>
+        <button class="nav-tab" data-tab="history" onclick="switchSection('history')">History</button>
+        <button class="nav-tab" data-tab="profile" onclick="switchSection('profile')">Profile</button>
+    </div>
+    <div class="nav-user">
+        <span class="role-pill" id="nav-user-name">CUSTOMER</span>
+        <button class="btn btn-secondary btn-sm" onclick="logoutUser()">Logout</button>
+    </div>
+</nav>
+
+<main class="container">
+    <!-- HOME SECTION -->
+    <section id="sec-home" class="section active">
+        <div class="flex-between mb-2">
+            <div>
+                <h1 id="welcome-heading">Welcome to BIKERENT</h1>
+                <p class="text-muted">Book a self-drive motorcycle, track your ride zone live, and park anywhere permitted when finished.</p>
+            </div>
+            <button class="btn btn-primary" onclick="switchSection('bikes')">Browse Motorcycles</button>
+        </div>
+
+        <div id="home-active-banner" class="hidden"></div>
+
+        <div class="grid-4 mb-2">
+            <div class="stat-card">
+                <div class="stat-label">Available Bikes</div>
+                <div class="stat-value accent" id="home-avail-count">0</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-label">Active Rental</div>
+                <div class="stat-value" id="home-active-count">0</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-label">Completed Trips</div>
+                <div class="stat-value" id="home-completed-count">0</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-label">Your Browser GPS</div>
+                <div class="stat-value" id="home-gps-status" style="font-size:1rem; padding-top:0.5rem;">Locating...</div>
+            </div>
+        </div>
+
+        <div class="glass-card">
+            <div class="flex-between mb-1">
+                <div>
+                    <h3>Live Fleet &amp; Your Current Location</h3>
+                    <p class="text-muted">Blue pins = Available motorcycles · Green pin = Your Browser Geolocation</p>
+                </div>
+                <button class="btn btn-secondary btn-sm" onclick="detectBrowserLocation(true)">Refresh My GPS</button>
+            </div>
+            <div id="home-map" class="map-box"></div>
+        </div>
+    </section>
+
+    <!-- AVAILABLE MOTORCYCLES SECTION -->
+    <section id="sec-bikes" class="section">
+        <div class="flex-between mb-2">
+            <div>
+                <h2>Available Motorcycles</h2>
+                <p class="text-muted">Select any available bike to view specs and book your permitted riding zone.</p>
+            </div>
+            <div class="flex gap-sm">
+                <input type="text" id="bike-search" class="form-control" style="width:220px;" placeholder="Search model or reg..." oninput="renderBikesGrid()">
+                <select id="bike-filter" class="form-control" style="width:170px;" onchange="renderBikesGrid()">
+                    <option value="ALL">All Statuses</option>
+                    <option value="AVAILABLE" selected>Available Only</option>
+                    <option value="RENTED">Rented</option>
+                    <option value="AWAITING_PICKUP">Awaiting Pickup</option>
+                </select>
+            </div>
+        </div>
+        <div class="grid-3" id="bikes-grid"></div>
+    </section>
+
+    <!-- ACTIVE RENTAL SECTION -->
+    <section id="sec-active" class="section">
+        <div id="active-rental-empty" class="glass-card hidden">
+            <h3>No Active Motorcycle Rental</h3>
+            <p class="text-muted mt-1">You don't have an active rental right now. Browse available motorcycles to start a trip.</p>
+            <button class="btn btn-primary mt-2" onclick="switchSection('bikes')">Find a Motorcycle</button>
+        </div>
+
+        <div id="active-rental-content" class="hidden">
+            <div id="violation-alert-box" class="alert-banner alert-danger hidden"></div>
+
+            <div class="grid-2 mb-2">
+                <div class="glass-card">
+                    <div class="flex-between">
+                        <div>
+                            <span class="badge badge-active">ACTIVE RENTAL</span>
+                            <h2 class="mt-1" id="ar-bike-name">—</h2>
+                            <div class="text-muted" id="ar-bike-reg">—</div>
+                        </div>
+                        <div class="text-accent" style="font-size:1.4rem; font-weight:800;" id="ar-cost">₹0</div>
+                    </div>
+                    <div class="grid-2 mt-2" style="gap:0.75rem;">
+                        <div>
+                            <div class="text-muted">Start Time</div>
+                            <strong id="ar-start">—</strong>
+                        </div>
+                        <div>
+                            <div class="text-muted">End Time</div>
+                            <strong id="ar-end">—</strong>
+                        </div>
+                        <div>
+                            <div class="text-muted">Permitted Zone</div>
+                            <strong id="ar-zone">—</strong>
+                        </div>
+                        <div>
+                            <div class="text-muted">Radius Limit</div>
+                            <strong id="ar-radius">—</strong>
+                        </div>
+                    </div>
+                    <div class="mt-2" style="padding:0.75rem; border-radius:10px; background:rgba(255,255,255,0.03); border:1px solid var(--border-subtle);">
+                        <div class="text-muted" style="font-size:0.8rem;">
+                            <strong>Tracking Distinction:</strong>
+                            <span class="text-accent">Simulated Bike GPS</span> emulates hardware telematics on the motorcycle, while
+                            <span style="color:#34d399;">Browser Geolocation</span> reads your device's HTML5 location API.
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Return Bike Card -->
+                <div class="glass-card">
+                    <h3>Return Motorcycle &amp; Request Pickup</h3>
+                    <p class="text-muted">Park at a safe allowed spot. Click on the map below or use your current GPS to submit the parking location for driver pickup.</p>
+                    <form id="return-bike-form" class="mt-2">
+                        <div class="grid-2">
+                            <div class="form-group">
+                                <label class="form-label">Parking Latitude</label>
+                                <input type="number" step="any" id="return-lat" class="form-control" required>
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label">Parking Longitude</label>
+                                <input type="number" step="any" id="return-lng" class="form-control" required>
+                            </div>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">Parking Landmark / Address</label>
+                            <input type="text" id="return-address" class="form-control" placeholder="e.g., Indiranagar 12th Main Parking Bay" required>
+                        </div>
+                        <div class="flex gap-sm">
+                            <button type="button" class="btn btn-secondary btn-sm" onclick="fillReturnWithBikePos()">Use Bike GPS</button>
+                            <button type="button" class="btn btn-secondary btn-sm" onclick="fillReturnWithBrowserPos()">Use My Browser GPS</button>
+                            <button type="submit" class="btn btn-warning" style="margin-left:auto;">Return Bike Now</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+
+            <!-- Live Map + Simulation Controls -->
+            <div class="glass-card mb-2">
+                <div class="flex-between mb-1">
+                    <div>
+                        <h3>Live Geofence &amp; Telemetry Map</h3>
+                        <p class="text-muted">Click anywhere on the map to simulate moving the motorcycle, or use quick buttons.</p>
+                    </div>
+                    <div class="flex gap-sm" style="flex-wrap:wrap;">
+                        <button class="btn btn-secondary btn-sm" onclick="simulateInsideMove()">Simulate Ride Inside Zone</button>
+                        <button class="btn btn-danger btn-sm" onclick="simulateBoundaryViolation()">Simulate Outside Boundary (Violation)</button>
+                        <button class="btn btn-primary btn-sm" onclick="syncBrowserGpsToBike()">Push Browser Geolocation</button>
+                    </div>
+                </div>
+                <div id="active-map" class="map-box"></div>
+            </div>
+
+            <div class="grid-2">
+                <!-- Request Area Modification -->
+                <div class="glass-card">
+                    <div class="flex-between mb-1">
+                        <h3>Request Permitted Area Modification</h3>
+                        <span id="ar-mod-badge" class="badge badge-none">NONE</span>
+                    </div>
+                    <p class="text-muted mb-2">Need to travel outside your selected zone? Submit a zone change request for admin approval.</p>
+                    <form id="area-mod-form">
+                        <div class="form-group">
+                            <label class="form-label">New Requested Zone</label>
+                            <select id="mod-zone-select" class="form-control">
+                                <option value="0">Central Bengaluru (MG Road) — 5 km</option>
+                                <option value="1">Indiranagar &amp; Domlur — 4 km</option>
+                                <option value="2">Koramangala &amp; HSR — 5 km</option>
+                                <option value="4">Whitefield Tech Corridor — 6 km</option>
+                            </select>
+                        </div>
+                        <div class="grid-2">
+                            <div class="form-group">
+                                <label class="form-label">Requested Radius (km)</label>
+                                <input type="number" step="0.5" min="1" max="30" id="mod-radius" class="form-control" value="8" required>
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label">Reason</label>
+                                <input type="text" id="mod-reason" class="form-control" placeholder="Extending commute to Whitefield" required>
+                            </div>
+                        </div>
+                        <button type="submit" class="btn btn-secondary">Submit Modification Request</button>
+                    </form>
+                </div>
+
+                <!-- Telemetry Log -->
+                <div class="glass-card">
+                    <h3>Location Telemetry &amp; Boundary Log</h3>
+                    <div class="table-wrap mt-1" style="max-height:260px; overflow-y:auto;">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>Source</th>
+                                    <th>Coords</th>
+                                    <th>Distance</th>
+                                    <th>Zone Check</th>
+                                </tr>
+                            </thead>
+                            <tbody id="tracking-log-body"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- MY BOOKINGS -->
+    <section id="sec-bookings" class="section">
+        <div class="glass-card">
+            <h2 class="mb-1">My Bookings</h2>
+            <p class="text-muted mb-2">All active and recent motorcycle rentals.</p>
+            <div class="table-wrap">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>ID</th>
+                            <th>Motorcycle</th>
+                            <th>Duration</th>
+                            <th>Permitted Area</th>
+                            <th>Cost</th>
+                            <th>Status</th>
+                            <th>Action</th>
+                        </tr>
+                    </thead>
+                    <tbody id="my-bookings-body"></tbody>
+                </table>
+            </div>
+        </div>
+    </section>
+
+    <!-- RENTAL HISTORY -->
+    <section id="sec-history" class="section">
+        <div class="glass-card">
+            <h2 class="mb-1">Completed Rental History</h2>
+            <p class="text-muted mb-2">Past completed trips with submitted return parking locations.</p>
+            <div class="table-wrap">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Booking #</th>
+                            <th>Motorcycle</th>
+                            <th>Returned At</th>
+                            <th>Parking Location</th>
+                            <th>Total Cost</th>
+                        </tr>
+                    </thead>
+                    <tbody id="history-body"></tbody>
+                </table>
+            </div>
+        </div>
+    </section>
+
+    <!-- PROFILE -->
+    <section id="sec-profile" class="section">
+        <div class="glass-card" style="max-width:600px;">
+            <h2>Customer Profile</h2>
+            <div class="mt-2" id="profile-details"></div>
+        </div>
+    </section>
+</main>
+
+<!-- BIKE DETAILS MODAL -->
+<div class="modal-backdrop" id="details-modal">
+    <div class="modal">
+        <div class="modal-header">
+            <h3 id="dm-title">Motorcycle Details</h3>
+            <button class="btn btn-secondary btn-sm" onclick="closeModal('details-modal')">Close</button>
+        </div>
+        <div id="dm-body"></div>
+    </div>
+</div>
+
+<!-- BOOKING MODAL -->
+<div class="modal-backdrop" id="booking-modal">
+    <div class="modal" style="max-width:760px;">
+        <div class="modal-header">
+            <h3 id="bm-title">Book Motorcycle</h3>
+            <button class="btn btn-secondary btn-sm" onclick="closeModal('booking-modal')">Cancel</button>
+        </div>
+        <form id="booking-form">
+            <input type="hidden" id="bm-bike-id">
+            <div class="grid-2">
+                <div class="form-group">
+                    <label class="form-label">Rental Start Time</label>
+                    <input type="datetime-local" id="bm-start" class="form-control" required onchange="recalcCost()">
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Rental End Time</label>
+                    <input type="datetime-local" id="bm-end" class="form-control" required onchange="recalcCost()">
+                </div>
+            </div>
+
+            <div class="grid-2">
+                <div class="form-group">
+                    <label class="form-label">Preset Permitted Area</label>
+                    <select id="bm-zone-preset" class="form-control" onchange="applyPresetZone()">
+                        <option value="0">Central Bengaluru (MG Road)</option>
+                        <option value="1">Indiranagar &amp; Domlur Zone</option>
+                        <option value="2">Koramangala &amp; HSR Zone</option>
+                        <option value="3">Jayanagar &amp; JP Nagar Zone</option>
+                        <option value="4">Whitefield Tech Corridor</option>
+                        <option value="custom">Custom (Click on Map)</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Permitted Radius: <strong id="bm-radius-label">5 km</strong></label>
+                    <input type="range" id="bm-radius" min="1" max="15" step="0.5" value="5" class="form-control" oninput="updateBookingCircle()">
+                </div>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">Zone Name (or click map to set custom zone center)</label>
+                <input type="text" id="bm-area-name" class="form-control" required>
+            </div>
+
+            <div id="booking-map" class="map-box map-box-sm mb-2"></div>
+
+            <div class="flex-between" style="padding:0.9rem; border-radius:12px; background:rgba(0,210,255,0.08); border:1px solid var(--border-accent);">
+                <div>
+                    <div class="text-muted">Estimated Rental Total</div>
+                    <div class="bike-price" id="bm-total-cost">₹0</div>
+                </div>
+                <button type="submit" class="btn btn-primary">Confirm Booking</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- CONFIRMATION MODAL -->
+<div class="modal-backdrop" id="confirm-modal">
+    <div class="modal" style="max-width:520px; text-align:center;">
+        <span class="badge badge-available">BOOKING CONFIRMED</span>
+        <h2 class="mt-2">Your Motorcycle is Reserved!</h2>
+        <p class="text-muted mt-1" id="cm-summary"></p>
+        <div class="mt-3 flex gap-sm" style="justify-content:center;">
+            <button class="btn btn-primary" onclick="closeModal('confirm-modal'); switchSection('active');">Open Active Rental &amp; Live Map</button>
+        </div>
+    </div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="/js/api.js"></script>
+<script>
+    let currentUser = null;
+    let allBikes = [];
+    let myBookings = [];
+    let activeBooking = null;
+    let selectedBikeForBooking = null;
+
+    let browserLocation = { lat: 12.9716, lng: 77.5946, real: false };
+    let homeMap = null, homeMarkersLayer = null;
+    let bookingMap = null, bookingCircle = null, bookingCenterMarker = null;
+    let bookingCenter = { lat: 12.9716, lng: 77.5946 };
+    let activeMap = null, activeLayer = null;
+
+    async function init() {
+        const session = await ensureRole('CUSTOMER');
+        if (!session) return;
+        currentUser = session.user;
+        document.getElementById('nav-user-name').textContent = currentUser.name;
+        document.getElementById('welcome-heading').textContent = `Welcome, ${currentUser.name.split(' ')[0]}`;
+        renderProfile();
+        detectBrowserLocation(false);
+        await refreshData();
+    }
+
+    function switchSection(name) {
+        document.querySelectorAll('#cust-nav-tabs .nav-tab').forEach(b => {
+            b.classList.toggle('active', b.dataset.tab === name);
+        });
+        document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));
+        document.getElementById('sec-' + name).classList.add('active');
+
+        if (name === 'home' && homeMap) setTimeout(() => homeMap.invalidateSize(), 150);
+        if (name === 'active' && activeMap) setTimeout(() => activeMap.invalidateSize(), 150);
+    }
+
+    function openModal(id) {
+        document.getElementById(id).classList.add('open');
+    }
+
+    function closeModal(id) {
+        document.getElementById(id).classList.remove('open');
+    }
+
+    function detectBrowserLocation(showFeedback) {
+        const gpsEl = document.getElementById('home-gps-status');
+        if (!navigator.geolocation) {
+            gpsEl.textContent = 'Simulated (No Browser API)';
+            return;
+        }
+        navigator.geolocation.getCurrentPosition(
+            (pos) => {
+                browserLocation = {
+                    lat: Number(pos.coords.latitude.toFixed(6)),
+                    lng: Number(pos.coords.longitude.toFixed(6)),
+                    real: true
+                };
+                gpsEl.textContent = `${browserLocation.lat.toFixed(4)}, ${browserLocation.lng.toFixed(4)}`;
+                renderHomeMap();
+                if (activeBooking) renderActiveMap();
+                if (showFeedback) showToast('Browser GPS location updated!', 'success');
+            },
+            () => {
+                browserLocation = { lat: 12.9716, lng: 77.5946, real: false };
+                gpsEl.textContent = 'Demo Fallback (12.9716, 77.5946)';
+                renderHomeMap();
+            },
+            { timeout: 5000 }
+        );
+    }
+
+    async function refreshData() {
+        try {
+            const [bikes, bookings] = await Promise.all([
+                API.get('/api/bikes'),
+                API.get('/api/bookings/my')
+            ]);
+            allBikes = bikes;
+            myBookings = bookings;
+            activeBooking = bookings.find(b => b.status === 'ACTIVE') || null;
+
+            renderHomeStats();
+            renderHomeMap();
+            renderBikesGrid();
+            await renderActiveRental();
+            renderBookingsTables();
+        } catch (err) {
+            showToast(err.message, 'error');
+        }
+    }
+
+    function renderHomeStats() {
+        document.getElementById('home-avail-count').textContent = allBikes.filter(b => b.status === 'AVAILABLE').length;
+        document.getElementById('home-active-count').textContent = activeBooking ? 1 : 0;
+        document.getElementById('home-completed-count').textContent = myBookings.filter(b => b.status === 'COMPLETED').length;
+
+        const banner = document.getElementById('home-active-banner');
+        if (activeBooking) {
+            banner.classList.remove('hidden');
+            banner.className = 'alert-banner alert-success';
+            banner.innerHTML = `
+                <div>
+                    Active Ride: <strong>${activeBooking.bike.brand} ${activeBooking.bike.modelName}</strong> (${activeBooking.bike.registrationNumber}) — Zone: ${activeBooking.permittedAreaName}
+                </div>
+                <button class="btn btn-primary btn-sm" onclick="switchSection('active')">Manage Active Ride &amp; Return</button>
+            `;
+        } else {
+            banner.classList.add('hidden');
+        }
+    }
+
+    function renderHomeMap() {
+        if (!homeMap) {
+            homeMap = L.map('home-map').setView([12.9616, 77.6146], 12);
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                attribution: '&copy; OpenStreetMap contributors'
+            }).addTo(homeMap);
+            homeMarkersLayer = L.layerGroup().addTo(homeMap);
+        }
+        homeMarkersLayer.clearLayers();
+
+        L.marker([browserLocation.lat, browserLocation.lng], {
+            icon: createPinIcon('#10b981', browserLocation.real ? 'YOU (Browser GPS)' : 'YOU (Demo GPS)')
+        }).addTo(homeMarkersLayer).bindPopup('Your current location');
+
+        allBikes.forEach(b => {
+            const color = b.status === 'AVAILABLE' ? '#00d2ff' : (b.status === 'RENTED' ? '#f59e0b' : '#94a3b8');
+            L.marker([b.currentLat, b.currentLng], {
+                icon: createPinIcon(color, `${b.modelName} · ₹${b.hourlyRate}/hr`)
+            }).addTo(homeMarkersLayer)
+              .bindPopup(`<b>${b.brand} ${b.modelName}</b><br>${b.registrationNumber}<br>Status: ${b.status}<br>${b.lastParkedAddress || ''}`);
+        });
+    }
+
+    function renderBikesGrid() {
+        const search = document.getElementById('bike-search').value.toLowerCase();
+        const filter = document.getElementById('bike-filter').value;
+        const filtered = allBikes.filter(b => {
+            const matchesFilter = filter === 'ALL' || b.status === filter;
+            const matchesSearch = !search ||
+                b.modelName.toLowerCase().includes(search) ||
+                b.brand.toLowerCase().includes(search) ||
+                b.registrationNumber.toLowerCase().includes(search);
+            return matchesFilter && matchesSearch;
+        });
+
+        const grid = document.getElementById('bikes-grid');
+        if (!filtered.length) {
+            grid.innerHTML = `<div class="glass-card">No motorcycles match your filter.</div>`;
+            return;
+        }
+        grid.innerHTML = filtered.map(b => `
+            <div class="bike-card">
+                <img class="bike-card-img" src="${b.imageUrl || '/images/bike-sport.svg'}" alt="${b.modelName}">
+                <div class="bike-card-body">
+                    <div class="bike-card-header">
+                        <div>
+                            <div class="text-muted" style="font-size:0.75rem;">${b.brand}</div>
+                            <h3>${b.modelName}</h3>
+                        </div>
+                        <span class="${badgeClass(b.status)}">${b.status.replace('_', ' ')}</span>
+                    </div>
+                    <div class="bike-meta">
+                        <span>Reg: <strong>${b.registrationNumber}</strong></span>
+                        <span>${b.engineCc ? b.engineCc + 'cc' : 'EV'} · ${b.fuelType}</span>
+                    </div>
+                    <div class="text-muted" style="font-size:0.82rem;">Parked: ${b.lastParkedAddress || 'City Hub'}</div>
+                    <div class="flex-between mt-1" style="margin-top:auto;">
+                        <div class="bike-price">₹${b.hourlyRate}<span class="text-muted" style="font-size:0.8rem;">/hr</span></div>
+                        <div class="flex gap-sm">
+                            <button class="btn btn-secondary btn-sm" onclick="openBikeDetails(${b.id})">Details</button>
+                            <button class="btn btn-primary btn-sm" ${b.status !== 'AVAILABLE' ? 'disabled' : ''} onclick="openBookingModal(${b.id})">
+                                ${b.status === 'AVAILABLE' ? 'Book Now' : 'Unavailable'}
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        `).join('');
+    }
+
+    function openBikeDetails(bikeId) {
+        const b = allBikes.find(x => x.id === bikeId);
+        if (!b) return;
+        document.getElementById('dm-title').textContent = `${b.brand} ${b.modelName}`;
+        document.getElementById('dm-body').innerHTML = `
+            <img src="${b.imageUrl || '/images/bike-sport.svg'}" style="width:100%; height:220px; object-fit:cover; border-radius:12px; margin-bottom:1rem;">
+            <div class="flex-between mb-1">
+                <span class="${badgeClass(b.status)}">${b.status}</span>
+                <div class="bike-price">₹${b.hourlyRate}/hr</div>
+            </div>
+            <p class="text-muted mb-2">${b.description || ''}</p>
+            <div class="grid-2" style="gap:0.75rem;">
+                <div><span class="text-muted">Registration:</span> <strong>${b.registrationNumber}</strong></div>
+                <div><span class="text-muted">Engine / Fuel:</span> <strong>${b.engineCc ? b.engineCc + 'cc' : 'EV'} · ${b.fuelType}</strong></div>
+                <div><span class="text-muted">Last Parked:</span> <strong>${b.lastParkedAddress}</strong></div>
+                <div><span class="text-muted">Simulated GPS:</span> <strong>${b.currentLat.toFixed(4)}, ${b.currentLng.toFixed(4)}</strong></div>
+            </div>
+            <div class="mt-3 flex" style="justify-content:flex-end;">
+                <button class="btn btn-primary" ${b.status !== 'AVAILABLE' ? 'disabled' : ''} onclick="closeModal('details-modal'); openBookingModal(${b.id});">Book This Motorcycle</button>
+            </div>
+        `;
+        openModal('details-modal');
+    }
+
+    function toLocalInputValue(date) {
+        const pad = n => String(n).padStart(2, '0');
+        return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+    }
+
+    function openBookingModal(bikeId) {
+        const bike = allBikes.find(x => x.id === bikeId);
+        if (!bike) return;
+        selectedBikeForBooking = bike;
+        document.getElementById('bm-bike-id').value = bike.id;
+        document.getElementById('bm-title').textContent = `Book ${bike.brand} ${bike.modelName} (${bike.registrationNumber})`;
+
+        const now = new Date();
+        const later = new Date(now.getTime() + 3 * 60 * 60 * 1000);
+        document.getElementById('bm-start').value = toLocalInputValue(now);
+        document.getElementById('bm-end').value = toLocalInputValue(later);
+
+        document.getElementById('bm-zone-preset').value = '0';
+        bookingCenter = { lat: bike.currentLat, lng: bike.currentLng };
+        document.getElementById('bm-area-name').value = `${bike.lastParkedAddress || 'City'} Zone`;
+        document.getElementById('bm-radius').value = 5;
+
+        recalcCost();
+        openModal('booking-modal');
+
+        setTimeout(() => {
+            if (!bookingMap) {
+                bookingMap = L.map('booking-map').setView([bookingCenter.lat, bookingCenter.lng], 12);
+                L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                    attribution: '&copy; OpenStreetMap'
+                }).addTo(bookingMap);
+                bookingMap.on('click', (e) => {
+                    bookingCenter = { lat: e.latlng.lat, lng: e.latlng.lng };
+                    document.getElementById('bm-zone-preset').value = 'custom';
+                    document.getElementById('bm-area-name').value = `Custom Zone (${e.latlng.lat.toFixed(3)}, ${e.latlng.lng.toFixed(3)})`;
+                    updateBookingCircle();
+                });
+            }
+            bookingMap.invalidateSize();
+            bookingMap.setView([bookingCenter.lat, bookingCenter.lng], 12);
+            updateBookingCircle();
+        }, 180);
+    }
+
+    function applyPresetZone() {
+        const val = document.getElementById('bm-zone-preset').value;
+        if (val === 'custom') return;
+        const z = PRESET_ZONES[Number(val)];
+        bookingCenter = { lat: z.lat, lng: z.lng };
+        document.getElementById('bm-area-name').value = z.name;
+        document.getElementById('bm-radius').value = z.radiusKm;
+        if (bookingMap) bookingMap.setView([z.lat, z.lng], 12);
+        updateBookingCircle();
+    }
+
+    function updateBookingCircle() {
+        const radiusKm = Number(document.getElementById('bm-radius').value);
+        document.getElementById('bm-radius-label').textContent = `${radiusKm} km`;
+        if (!bookingMap) return;
+        if (bookingCircle) bookingMap.removeLayer(bookingCircle);
+        if (bookingCenterMarker) bookingMap.removeLayer(bookingCenterMarker);
+        bookingCenterMarker = L.marker([bookingCenter.lat, bookingCenter.lng], {
+            icon: createPinIcon('#00d2ff', 'Zone Center')
+        }).addTo(bookingMap);
+        bookingCircle = L.circle([bookingCenter.lat, bookingCenter.lng], {
+            radius: radiusKm * 1000,
+            color: '#00d2ff',
+            fillColor: '#00d2ff',
+            fillOpacity: 0.14
+        }).addTo(bookingMap);
+    }
+
+    function recalcCost() {
+        if (!selectedBikeForBooking) return;
+        const s = new Date(document.getElementById('bm-start').value);
+        const e = new Date(document.getElementById('bm-end').value);
+        const mins = Math.max(60, Math.round((e - s) / 60000));
+        const hrs = Math.max(1, Math.ceil(mins / 60));
+        const total = (hrs * selectedBikeForBooking.hourlyRate).toFixed(2);
+        document.getElementById('bm-total-cost').textContent = `₹${total} (${hrs} hr${hrs > 1 ? 's' : ''})`;
+    }
+
+    document.getElementById('booking-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        try {
+            const payload = {
+                bikeId: Number(document.getElementById('bm-bike-id').value),
+                startTime: document.getElementById('bm-start').value,
+                endTime: document.getElementById('bm-end').value,
+                permittedAreaName: document.getElementById('bm-area-name').value,
+                permittedCenterLat: bookingCenter.lat,
+                permittedCenterLng: bookingCenter.lng,
+                permittedRadiusKm: Number(document.getElementById('bm-radius').value)
+            };
+            const booking = await API.post('/api/bookings', payload);
+            closeModal('booking-modal');
+            document.getElementById('cm-summary').textContent =
+                `Booking #${booking.id} for ${booking.bike.brand} ${booking.bike.modelName} (${booking.bike.registrationNumber}) is active in ${booking.permittedAreaName} (${booking.permittedRadiusKm} km radius). Estimated total: ₹${booking.totalEstimatedCost}.`;
+            openModal('confirm-modal');
+            await refreshData();
+        } catch (err) {
+            showToast(err.message, 'error');
+        }
+    });
+
+    async function renderActiveRental() {
+        const emptyEl = document.getElementById('active-rental-empty');
+        const contentEl = document.getElementById('active-rental-content');
+
+        if (!activeBooking) {
+            emptyEl.classList.remove('hidden');
+            contentEl.classList.add('hidden');
+            return;
+        }
+
+        emptyEl.classList.add('hidden');
+        contentEl.classList.remove('hidden');
+
+        document.getElementById('ar-bike-name').textContent = `${activeBooking.bike.brand} ${activeBooking.bike.modelName}`;
+        document.getElementById('ar-bike-reg').textContent = `Registration: ${activeBooking.bike.registrationNumber}`;
+        document.getElementById('ar-cost').textContent = `₹${activeBooking.totalEstimatedCost}`;
+        document.getElementById('ar-start').textContent = formatDateTime(activeBooking.startTime);
+        document.getElementById('ar-end').textContent = formatDateTime(activeBooking.endTime);
+        document.getElementById('ar-zone').textContent = activeBooking.permittedAreaName;
+        document.getElementById('ar-radius').textContent = `${activeBooking.permittedRadiusKm} km`;
+
+        const modBadge = document.getElementById('ar-mod-badge');
+        modBadge.textContent = activeBooking.areaModificationStatus;
+        modBadge.className = badgeClass(activeBooking.areaModificationStatus);
+
+        fillReturnWithBikePos();
+        renderActiveMap();
+        await loadTrackingLogs();
+    }
+
+    function fillReturnWithBikePos() {
+        if (!activeBooking) return;
+        document.getElementById('return-lat').value = activeBooking.bike.currentLat.toFixed(6);
+        document.getElementById('return-lng').value = activeBooking.bike.currentLng.toFixed(6);
+    }
+
+    function fillReturnWithBrowserPos() {
+        document.getElementById('return-lat').value = browserLocation.lat.toFixed(6);
+        document.getElementById('return-lng').value = browserLocation.lng.toFixed(6);
+    }
+
+    function renderActiveMap() {
+        if (!activeBooking) return;
+        const b = activeBooking.bike;
+        if (!activeMap) {
+            activeMap = L.map('active-map').setView([b.currentLat, b.currentLng], 12);
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                attribution: '&copy; OpenStreetMap'
+            }).addTo(activeMap);
+            activeLayer = L.layerGroup().addTo(activeMap);
+
+            activeMap.on('click', async (e) => {
+                document.getElementById('return-lat').value = e.latlng.lat.toFixed(6);
+                document.getElementById('return-lng').value = e.latlng.lng.toFixed(6);
+                await sendTrackingPoint(e.latlng.lat, e.latlng.lng, 'SIMULATED_GPS');
+            });
+        }
+        activeLayer.clearLayers();
+
+        L.circle([activeBooking.permittedCenterLat, activeBooking.permittedCenterLng], {
+            radius: activeBooking.permittedRadiusKm * 1000,
+            color: '#00d2ff',
+            fillColor: '#00d2ff',
+            fillOpacity: 0.12
+        }).addTo(activeLayer);
+
+        L.marker([b.currentLat, b.currentLng], {
+            icon: createPinIcon('#00d2ff', `Bike Simulated GPS`)
+        }).addTo(activeLayer).bindPopup(`Bike ${b.registrationNumber}<br>Simulated Hardware GPS`);
+
+        L.marker([browserLocation.lat, browserLocation.lng], {
+            icon: createPinIcon('#10b981', browserLocation.real ? 'Your Browser GPS' : 'Your Demo GPS')
+        }).addTo(activeLayer).bindPopup('Customer Device Location');
+
+        activeMap.setView([b.currentLat, b.currentLng], 12);
+    }
+
+    async function sendTrackingPoint(lat, lng, trackingSource) {
+        if (!activeBooking) return;
+        try {
+            const rec = await API.post('/api/tracking/record', {
+                bikeId: activeBooking.bike.id,
+                bookingId: activeBooking.id,
+                latitude: lat,
+                longitude: lng,
+                trackingSource
+            });
+            activeBooking.bike.currentLat = lat;
+            activeBooking.bike.currentLng = lng;
+
+            const alertBox = document.getElementById('violation-alert-box');
+            if (!rec.insidePermittedArea) {
+                alertBox.classList.remove('hidden');
+                alertBox.innerHTML = `
+                    <div>⚠ ${rec.violationMessage}</div>
+                    <button class="btn btn-secondary btn-sm" onclick="document.getElementById('mod-reason').focus()">Request Area Extension</button>
+                `;
+                showToast('BOUNDARY VIOLATION! Bike left permitted area.', 'error');
+            } else {
+                alertBox.classList.add('hidden');
+                showToast(`Location updated (${trackingSource}) — Inside zone (${rec.distanceFromCenterKm} km)`, 'success');
+            }
+            renderActiveMap();
+            await loadTrackingLogs();
+        } catch (err) {
+            showToast(err.message, 'error');
+        }
+    }
+
+    async function simulateInsideMove() {
+        if (!activeBooking) return;
+        const lat = activeBooking.permittedCenterLat + (Math.random() - 0.5) * 0.012;
+        const lng = activeBooking.permittedCenterLng + (Math.random() - 0.5) * 0.012;
+        await sendTrackingPoint(lat, lng, 'SIMULATED_GPS');
+    }
+
+    async function simulateBoundaryViolation() {
+        if (!activeBooking) return;
+        const degOffset = (activeBooking.permittedRadiusKm + 3.5) / 111.0;
+        const lat = activeBooking.permittedCenterLat + degOffset;
+        const lng = activeBooking.permittedCenterLng + degOffset * 0.6;
+        await sendTrackingPoint(lat, lng, 'SIMULATED_GPS');
+    }
+
+    async function syncBrowserGpsToBike() {
+        await sendTrackingPoint(browserLocation.lat, browserLocation.lng, 'BROWSER_GEOLOCATION');
+    }
+
+    async function loadTrackingLogs() {
+        if (!activeBooking) return;
+        const logs = await API.get(`/api/tracking/booking/${activeBooking.id}`);
+        const alertBox = document.getElementById('violation-alert-box');
+        if (logs.length && !logs[0].insidePermittedArea) {
+            alertBox.classList.remove('hidden');
+            alertBox.innerHTML = `<div>⚠ ${logs[0].violationMessage}</div>`;
+        } else {
+            alertBox.classList.add('hidden');
+        }
+
+        document.getElementById('tracking-log-body').innerHTML = logs.map(l => `
+            <tr>
+                <td><span class="text-muted">${l.trackingSource}</span></td>
+                <td>${l.latitude.toFixed(4)}, ${l.longitude.toFixed(4)}</td>
+                <td>${l.distanceFromCenterKm != null ? l.distanceFromCenterKm + ' km' : '—'}</td>
+                <td><span class="badge ${l.insidePermittedArea ? 'badge-available' : 'badge-violation'}">${l.insidePermittedArea ? 'IN ZONE' : 'VIOLATION'}</span></td>
+            </tr>
+        `).join('');
+    }
+
+    document.getElementById('return-bike-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        if (!activeBooking) return;
+        try {
+            const pickup = await API.post(`/api/bookings/${activeBooking.id}/return`, {
+                returnLat: Number(document.getElementById('return-lat').value),
+                returnLng: Number(document.getElementById('return-lng').value),
+                returnAddress: document.getElementById('return-address').value
+            });
+            showToast(`Bike returned! Pickup Request #${pickup.id} dispatched to nearby drivers.`, 'success');
+            document.getElementById('return-address').value = '';
+            await refreshData();
+            switchSection('bookings');
+        } catch (err) {
+            showToast(err.message, 'error');
+        }
+    });
+
+    document.getElementById('area-mod-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        if (!activeBooking) return;
+        const z = PRESET_ZONES[Number(document.getElementById('mod-zone-select').value)];
+        try {
+            await API.post(`/api/bookings/${activeBooking.id}/area-modification`, {
+                requestedAreaName: z.name,
+                requestedCenterLat: z.lat,
+                requestedCenterLng: z.lng,
+                requestedRadiusKm: Number(document.getElementById('mod-radius').value),
+                reason: document.getElementById('mod-reason').value
+            });
+            showToast('Area modification request sent to Admin!', 'success');
+            document.getElementById('mod-reason').value = '';
+            await refreshData();
+        } catch (err) {
+            showToast(err.message, 'error');
+        }
+    });
+
+    function renderBookingsTables() {
+        document.getElementById('my-bookings-body').innerHTML = myBookings.length ? myBookings.map(b => `
+            <tr>
+                <td>#${b.id}</td>
+                <td><strong>${b.bike.brand} ${b.bike.modelName}</strong><br><span class="text-muted">${b.bike.registrationNumber}</span></td>
+                <td>${formatDateTime(b.startTime)} → ${formatDateTime(b.endTime)}</td>
+                <td>${b.permittedAreaName} (${b.permittedRadiusKm} km)</td>
+                <td>₹${b.totalEstimatedCost}</td>
+                <td><span class="${badgeClass(b.status)}">${b.status}</span></td>
+                <td>
+                    ${b.status === 'ACTIVE'
+                        ? `<button class="btn btn-primary btn-sm" onclick="switchSection('active')">Track / Return</button>`
+                        : `<span class="text-muted">Bike: ${b.bike.status}</span>`}
+                </td>
+            </tr>
+        `).join('') : `<tr><td colspan="7" class="text-muted">No bookings yet.</td></tr>`;
+
+        const completed = myBookings.filter(b => b.status === 'COMPLETED');
+        document.getElementById('history-body').innerHTML = completed.length ? completed.map(b => `
+            <tr>
+                <td>#${b.id}</td>
+                <td><strong>${b.bike.brand} ${b.bike.modelName}</strong> (${b.bike.registrationNumber})</td>
+                <td>${formatDateTime(b.returnedAt)}</td>
+                <td>${b.returnAddress || '—'}</td>
+                <td>₹${b.totalEstimatedCost}</td>
+            </tr>
+        `).join('') : `<tr><td colspan="5" class="text-muted">No completed rentals yet.</td></tr>`;
+    }
+
+    function renderProfile() {
+        if (!currentUser) return;
+        document.getElementById('profile-details').innerHTML = `
+            <div class="grid-2" style="gap:1rem;">
+                <div><div class="text-muted">Name</div><strong>${currentUser.name}</strong></div>
+                <div><div class="text-muted">Email</div><strong>${currentUser.email}</strong></div>
+                <div><div class="text-muted">Phone</div><strong>${currentUser.phone}</strong></div>
+                <div><div class="text-muted">Role</div><span class="role-pill">${currentUser.role}</span></div>
+            </div>
+        `;
+    }
+
+    init();
+</script>
+</body>
+</html>

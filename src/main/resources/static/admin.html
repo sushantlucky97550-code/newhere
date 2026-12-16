@@ -1,0 +1,584 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>BIKERENT — Admin Fleet Control Center</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+    <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+<nav class="navbar">
+    <div class="brand">
+        <div class="brand-mark">BR</div>
+        <span>BIKERENT <span style="color:var(--accent);font-size:0.75rem;">ADMIN</span></span>
+    </div>
+    <div class="nav-links" id="adm-nav-tabs">
+        <button class="nav-tab active" data-tab="overview" onclick="switchTab('overview')">Overview</button>
+        <button class="nav-tab" data-tab="fleet" onclick="switchTab('fleet')">Manage Fleet</button>
+        <button class="nav-tab" data-tab="bookings" onclick="switchTab('bookings')">Bookings &amp; Pickups</button>
+        <button class="nav-tab" data-tab="compliance" onclick="switchTab('compliance')">Violations &amp; Zones</button>
+        <button class="nav-tab" data-tab="users" onclick="switchTab('users')">Users &amp; Drivers</button>
+    </div>
+    <div class="nav-user">
+        <span class="role-pill" id="nav-admin-name">ADMIN</span>
+        <button class="btn btn-secondary btn-sm" onclick="logoutUser()">Logout</button>
+    </div>
+</nav>
+
+<main class="container">
+    <div class="flex-between mb-2">
+        <div>
+            <h1>Fleet Operations &amp; Analytics</h1>
+            <p class="text-muted">Monitor live motorcycle availability, active bookings, pickup requests, and geofence compliance.</p>
+        </div>
+        <div class="flex gap-sm">
+            <button class="btn btn-secondary btn-sm" onclick="refreshAdminData()">Refresh All</button>
+            <button class="btn btn-primary btn-sm" onclick="openAddBikeModal()">+ Add Motorcycle</button>
+        </div>
+    </div>
+
+    <!-- KPI Grid -->
+    <div class="grid-4 mb-2">
+        <div class="stat-card">
+            <div class="stat-label">Total Users</div>
+            <div class="stat-value" id="kpi-users">0</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-label">Total / Available Bikes</div>
+            <div class="stat-value accent" id="kpi-bikes">0 / 0</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-label">Rented / Active Bookings</div>
+            <div class="stat-value" id="kpi-rented">0</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-label">Drivers / Pending Pickups</div>
+            <div class="stat-value" id="kpi-pickups">0 / 0</div>
+        </div>
+    </div>
+
+    <!-- OVERVIEW -->
+    <section id="sec-overview" class="section active">
+        <div class="glass-card mb-2">
+            <div class="flex-between mb-1">
+                <div>
+                    <h3>Live Fleet &amp; Driver Map</h3>
+                    <p class="text-muted">Blue = Available · Cyan = Rented · Amber = Awaiting Pickup · Green = Drivers</p>
+                </div>
+            </div>
+            <div id="admin-map" class="map-box"></div>
+        </div>
+    </section>
+
+    <!-- MANAGE FLEET -->
+    <section id="sec-fleet" class="section">
+        <div class="glass-card">
+            <div class="flex-between mb-2">
+                <h2>Motorcycles Fleet</h2>
+                <button class="btn btn-primary btn-sm" onclick="openAddBikeModal()">+ Add New Motorcycle</button>
+            </div>
+            <div class="table-wrap">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>ID</th>
+                            <th>Model &amp; Brand</th>
+                            <th>Reg. No</th>
+                            <th>Rate/Hr</th>
+                            <th>Status</th>
+                            <th>Location</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody id="admin-bikes-body"></tbody>
+                </table>
+            </div>
+        </div>
+    </section>
+
+    <!-- BOOKINGS & PICKUPS -->
+    <section id="sec-bookings" class="section">
+        <div class="glass-card mb-2">
+            <h2 class="mb-1">All Bookings</h2>
+            <div class="table-wrap">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>ID</th>
+                            <th>Customer</th>
+                            <th>Motorcycle</th>
+                            <th>Permitted Area</th>
+                            <th>Cost</th>
+                            <th>Status</th>
+                        </tr>
+                    </thead>
+                    <tbody id="admin-bookings-body"></tbody>
+                </table>
+            </div>
+        </div>
+
+        <div class="glass-card">
+            <h2 class="mb-1">Pickup Requests</h2>
+            <div class="table-wrap">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Req #</th>
+                            <th>Bike</th>
+                            <th>Pickup Address</th>
+                            <th>Assigned Driver</th>
+                            <th>Status</th>
+                            <th>Updated</th>
+                        </tr>
+                    </thead>
+                    <tbody id="admin-pickups-body"></tbody>
+                </table>
+            </div>
+        </div>
+    </section>
+
+    <!-- COMPLIANCE: AREA REQUESTS & VIOLATIONS -->
+    <section id="sec-compliance" class="section">
+        <div class="glass-card mb-2">
+            <h2 class="mb-1">Pending Permitted Area Modification Requests</h2>
+            <div class="table-wrap">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Booking #</th>
+                            <th>Customer &amp; Bike</th>
+                            <th>Current Zone</th>
+                            <th>Requested Zone</th>
+                            <th>Reason</th>
+                            <th>Decision</th>
+                        </tr>
+                    </thead>
+                    <tbody id="admin-mod-body"></tbody>
+                </table>
+            </div>
+        </div>
+
+        <div class="glass-card">
+            <h2 class="mb-1">Geofence Violation Logs</h2>
+            <div class="table-wrap">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Time</th>
+                            <th>Bike</th>
+                            <th>Source</th>
+                            <th>Distance</th>
+                            <th>Violation Details</th>
+                        </tr>
+                    </thead>
+                    <tbody id="admin-violations-body"></tbody>
+                </table>
+            </div>
+        </div>
+    </section>
+
+    <!-- USERS & DRIVERS -->
+    <section id="sec-users" class="section">
+        <div class="grid-2">
+            <div class="glass-card">
+                <h2 class="mb-1">Registered Users</h2>
+                <div class="table-wrap">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Name</th>
+                                <th>Email</th>
+                                <th>Phone</th>
+                                <th>Role</th>
+                            </tr>
+                        </thead>
+                        <tbody id="admin-users-body"></tbody>
+                    </table>
+                </div>
+            </div>
+            <div class="glass-card">
+                <h2 class="mb-1">Registered Pickup Drivers</h2>
+                <div class="table-wrap">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Driver</th>
+                                <th>License</th>
+                                <th>Vehicle</th>
+                                <th>Availability</th>
+                            </tr>
+                        </thead>
+                        <tbody id="admin-drivers-body"></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </section>
+</main>
+
+<!-- ADD / EDIT BIKE MODAL -->
+<div class="modal-backdrop" id="bike-modal">
+    <div class="modal">
+        <div class="modal-header">
+            <h3 id="bike-modal-title">Add Motorcycle</h3>
+            <button class="btn btn-secondary btn-sm" onclick="closeBikeModal()">Cancel</button>
+        </div>
+        <form id="bike-form">
+            <input type="hidden" id="bf-id">
+            <div class="grid-2">
+                <div class="form-group">
+                    <label class="form-label">Brand</label>
+                    <input type="text" id="bf-brand" class="form-control" placeholder="Kawasaki" required>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Model Name</label>
+                    <input type="text" id="bf-model" class="form-control" placeholder="Ninja 300" required>
+                </div>
+            </div>
+            <div class="grid-2">
+                <div class="form-group">
+                    <label class="form-label">Registration Number</label>
+                    <input type="text" id="bf-reg" class="form-control" placeholder="KA-01-BR-9999" required>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Hourly Rate (₹)</label>
+                    <input type="number" step="1" min="10" id="bf-rate" class="form-control" value="180" required>
+                </div>
+            </div>
+            <div class="grid-3">
+                <div class="form-group">
+                    <label class="form-label">Status</label>
+                    <select id="bf-status" class="form-control">
+                        <option value="AVAILABLE">AVAILABLE</option>
+                        <option value="MAINTENANCE">MAINTENANCE</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Engine CC</label>
+                    <input type="number" id="bf-cc" class="form-control" value="296">
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Fuel Type</label>
+                    <select id="bf-fuel" class="form-control">
+                        <option value="Petrol">Petrol</option>
+                        <option value="Electric">Electric</option>
+                    </select>
+                </div>
+            </div>
+            <div class="grid-2">
+                <div class="form-group">
+                    <label class="form-label">Image Style</label>
+                    <select id="bf-img" class="form-control">
+                        <option value="/images/bike-sport.svg">Supersport</option>
+                        <option value="/images/bike-cruiser.svg">Cruiser</option>
+                        <option value="/images/bike-naked.svg">Street Naked</option>
+                        <option value="/images/bike-scrambler.svg">Scrambler</option>
+                        <option value="/images/bike-street.svg">Streetfighter</option>
+                        <option value="/images/bike-electric.svg">Electric EV</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Hub Address</label>
+                    <input type="text" id="bf-addr" class="form-control" value="MG Road Central Hub">
+                </div>
+            </div>
+            <div class="grid-2">
+                <div class="form-group">
+                    <label class="form-label">Latitude</label>
+                    <input type="number" step="any" id="bf-lat" class="form-control" value="12.9716" required>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Longitude</label>
+                    <input type="number" step="any" id="bf-lng" class="form-control" value="77.5946" required>
+                </div>
+            </div>
+            <div class="form-group">
+                <label class="form-label">Description</label>
+                <input type="text" id="bf-desc" class="form-control" value="GPS-enabled smart rental motorcycle.">
+            </div>
+            <button type="submit" class="btn btn-primary" style="width:100%;">Save Motorcycle</button>
+        </form>
+    </div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="/js/api.js"></script>
+<script>
+    let adminMap = null, adminLayer = null;
+    let bikesCache = [];
+
+    async function init() {
+        const session = await ensureRole('ADMIN');
+        if (!session) return;
+        document.getElementById('nav-admin-name').textContent = session.user.name;
+        await refreshAdminData();
+    }
+
+    function switchTab(tab) {
+        document.querySelectorAll('#adm-nav-tabs .nav-tab').forEach(b => {
+            b.classList.toggle('active', b.dataset.tab === tab);
+        });
+        document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));
+        document.getElementById('sec-' + tab).classList.add('active');
+        if (tab === 'overview' && adminMap) setTimeout(() => adminMap.invalidateSize(), 150);
+    }
+
+    async function refreshAdminData() {
+        try {
+            const [summary, bikes, users, drivers, bookings, pickups, modReqs, violations] = await Promise.all([
+                API.get('/api/admin/summary'),
+                API.get('/api/bikes'),
+                API.get('/api/admin/users'),
+                API.get('/api/admin/drivers'),
+                API.get('/api/admin/bookings'),
+                API.get('/api/admin/pickup-requests'),
+                API.get('/api/admin/area-modifications/pending'),
+                API.get('/api/tracking/violations')
+            ]);
+            bikesCache = bikes;
+
+            document.getElementById('kpi-users').textContent = summary.totalUsers;
+            document.getElementById('kpi-bikes').textContent = `${summary.totalBikes} / ${summary.availableBikes}`;
+            document.getElementById('kpi-rented').textContent = `${summary.rentedBikes} / ${summary.activeBookings}`;
+            document.getElementById('kpi-pickups').textContent = `${summary.registeredDrivers} / ${summary.pendingPickupRequests}`;
+
+            renderAdminMap(bikes, drivers);
+            renderBikesTable(bikes);
+            renderBookingsTable(bookings);
+            renderPickupsTable(pickups);
+            renderModTable(modReqs);
+            renderViolationsTable(violations);
+            renderUsersAndDrivers(users, drivers);
+        } catch (err) {
+            showToast(err.message, 'error');
+        }
+    }
+
+    function renderAdminMap(bikes, drivers) {
+        if (!adminMap) {
+            adminMap = L.map('admin-map').setView([12.9616, 77.6146], 12);
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                attribution: '&copy; OpenStreetMap'
+            }).addTo(adminMap);
+            adminLayer = L.layerGroup().addTo(adminMap);
+        }
+        adminLayer.clearLayers();
+
+        bikes.forEach(b => {
+            const color = b.status === 'AVAILABLE' ? '#3b82f6' :
+                (b.status === 'RENTED' ? '#00d2ff' : (b.status === 'AWAITING_PICKUP' ? '#f59e0b' : '#ef4444'));
+            L.marker([b.currentLat, b.currentLng], {
+                icon: createPinIcon(color, `${b.modelName} (${b.status})`)
+            }).addTo(adminLayer).bindPopup(`<b>${b.brand} ${b.modelName}</b><br>${b.registrationNumber}<br>Status: ${b.status}`);
+        });
+
+        drivers.forEach(d => {
+            L.marker([d.currentLat, d.currentLng], {
+                icon: createPinIcon('#10b981', `Driver: ${d.user.name.split(' ')[0]}`)
+            }).addTo(driverLayerSafe()).bindPopup(`<b>${d.user.name}</b><br>${d.vehicleInfo}<br>Available: ${d.available}`);
+        });
+
+        function driverLayerSafe() { return adminLayer; }
+    }
+
+    function renderBikesTable(bikes) {
+        document.getElementById('admin-bikes-body').innerHTML = bikes.map(b => `
+            <tr>
+                <td>#${b.id}</td>
+                <td><strong>${b.brand} ${b.modelName}</strong></td>
+                <td>${b.registrationNumber}</td>
+                <td>₹${b.hourlyRate}</td>
+                <td><span class="${badgeClass(b.status)}">${b.status}</span></td>
+                <td>${b.lastParkedAddress || 'Hub'}</td>
+                <td class="flex gap-sm">
+                    <button class="btn btn-secondary btn-sm" onclick="openEditBikeModal(${b.id})">Edit</button>
+                    ${b.status === 'AVAILABLE'
+                        ? `<button class="btn btn-warning btn-sm" onclick="setBikeStatus(${b.id}, 'MAINTENANCE')">Maintenance</button>`
+                        : (b.status === 'MAINTENANCE'
+                            ? `<button class="btn btn-success btn-sm" onclick="setBikeStatus(${b.id}, 'AVAILABLE')">Set Available</button>`
+                            : '')}
+                    <button class="btn btn-danger btn-sm" onclick="deleteBike(${b.id})">Delete</button>
+                </td>
+            </tr>
+        `).join('');
+    }
+
+    function renderBookingsTable(bookings) {
+        document.getElementById('admin-bookings-body').innerHTML = bookings.length ? bookings.map(b => `
+            <tr>
+                <td>#${b.id}</td>
+                <td>${b.customer.name}</td>
+                <td>${b.bike.brand} ${b.bike.modelName} (${b.bike.registrationNumber})</td>
+                <td>${b.permittedAreaName} (${b.permittedRadiusKm} km)</td>
+                <td>₹${b.totalEstimatedCost}</td>
+                <td><span class="${badgeClass(b.status)}">${b.status}</span></td>
+            </tr>
+        `).join('') : `<tr><td colspan="6" class="text-muted">No bookings recorded yet.</td></tr>`;
+    }
+
+    function renderPickupsTable(pickups) {
+        document.getElementById('admin-pickups-body').innerHTML = pickups.length ? pickups.map(p => `
+            <tr>
+                <td>#${p.id}</td>
+                <td>${p.bike.brand} ${p.bike.modelName} (${p.bike.registrationNumber})</td>
+                <td>${p.pickupAddress}</td>
+                <td>${p.driver ? p.driver.user.name : '<span class="text-muted">Unassigned</span>'}</td>
+                <td><span class="${badgeClass(p.status)}">${p.status}</span></td>
+                <td>${formatDateTime(p.deliveredAt || p.collectedAt || p.acceptedAt || p.createdAt)}</td>
+            </tr>
+        `).join('') : `<tr><td colspan="6" class="text-muted">No pickup requests yet.</td></tr>`;
+    }
+
+    function renderModTable(reqs) {
+        document.getElementById('admin-mod-body').innerHTML = reqs.length ? reqs.map(b => `
+            <tr>
+                <td>#${b.id}</td>
+                <td>${b.customer.name}<br><span class="text-muted">${b.bike.modelName}</span></td>
+                <td>${b.permittedAreaName} (${b.permittedRadiusKm} km)</td>
+                <td>${b.requestedAreaName} (${b.requestedRadiusKm} km)</td>
+                <td>${b.areaModificationReason}</td>
+                <td class="flex gap-sm">
+                    <button class="btn btn-success btn-sm" onclick="decideArea(${b.id}, true)">Approve</button>
+                    <button class="btn btn-danger btn-sm" onclick="decideArea(${b.id}, false)">Reject</button>
+                </td>
+            </tr>
+        `).join('') : `<tr><td colspan="6" class="text-muted">No pending area modification requests.</td></tr>`;
+    }
+
+    function renderViolationsTable(violations) {
+        document.getElementById('admin-violations-body').innerHTML = violations.length ? violations.map(v => `
+            <tr>
+                <td>${formatDateTime(v.recordedAt)}</td>
+                <td>${v.bikeModel} (${v.registrationNumber})</td>
+                <td>${v.trackingSource}</td>
+                <td>${v.distanceFromCenterKm != null ? v.distanceFromCenterKm + ' km' : '—'}</td>
+                <td style="color:#fca5a5;">${v.violationMessage}</td>
+            </tr>
+        `).join('') : `<tr><td colspan="5" class="text-muted">No geofence violations recorded.</td></tr>`;
+    }
+
+    function renderUsersAndDrivers(users, drivers) {
+        document.getElementById('admin-users-body').innerHTML = users.map(u => `
+            <tr>
+                <td>${u.name}</td>
+                <td>${u.email}</td>
+                <td>${u.phone}</td>
+                <td><span class="role-pill">${u.role}</span></td>
+            </tr>
+        `).join('');
+
+        document.getElementById('admin-drivers-body').innerHTML = drivers.map(d => `
+            <tr>
+                <td>${d.user.name}</td>
+                <td>${d.licenseNumber}</td>
+                <td>${d.vehicleInfo}</td>
+                <td><span class="badge ${d.available ? 'badge-available' : 'badge-maintenance'}">${d.available ? 'AVAILABLE' : 'OFFLINE'}</span></td>
+            </tr>
+        `).join('');
+    }
+
+    function openAddBikeModal() {
+        document.getElementById('bike-modal-title').textContent = 'Add New Motorcycle';
+        document.getElementById('bf-id').value = '';
+        document.getElementById('bike-form').reset();
+        document.getElementById('bf-rate').value = 160;
+        document.getElementById('bf-cc').value = 250;
+        document.getElementById('bf-lat').value = 12.9716;
+        document.getElementById('bf-lng').value = 77.5946;
+        document.getElementById('bf-addr').value = 'MG Road Central Hub';
+        document.getElementById('bf-desc').value = 'GPS-equipped smart rental motorcycle.';
+        document.getElementById('bike-modal').classList.add('open');
+    }
+
+    function openEditBikeModal(id) {
+        const b = bikesCache.find(x => x.id === id);
+        if (!b) return;
+        document.getElementById('bike-modal-title').textContent = `Edit ${b.brand} ${b.modelName}`;
+        document.getElementById('bf-id').value = b.id;
+        document.getElementById('bf-brand').value = b.brand;
+        document.getElementById('bf-model').value = b.modelName;
+        document.getElementById('bf-reg').value = b.registrationNumber;
+        document.getElementById('bf-rate').value = b.hourlyRate;
+        document.getElementById('bf-status').value = b.status === 'MAINTENANCE' ? 'MAINTENANCE' : 'AVAILABLE';
+        document.getElementById('bf-cc').value = b.engineCc || 0;
+        document.getElementById('bf-fuel').value = b.fuelType || 'Petrol';
+        document.getElementById('bf-img').value = b.imageUrl || '/images/bike-sport.svg';
+        document.getElementById('bf-addr').value = b.lastParkedAddress || '';
+        document.getElementById('bf-lat').value = b.currentLat;
+        document.getElementById('bf-lng').value = b.currentLng;
+        document.getElementById('bf-desc').value = b.description || '';
+        document.getElementById('bike-modal').classList.add('open');
+    }
+
+    function closeBikeModal() {
+        document.getElementById('bike-modal').classList.remove('open');
+    }
+
+    document.getElementById('bike-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const id = document.getElementById('bf-id').value;
+        const payload = {
+            brand: document.getElementById('bf-brand').value,
+            modelName: document.getElementById('bf-model').value,
+            registrationNumber: document.getElementById('bf-reg').value,
+            hourlyRate: Number(document.getElementById('bf-rate').value),
+            status: document.getElementById('bf-status').value,
+            engineCc: Number(document.getElementById('bf-cc').value),
+            fuelType: document.getElementById('bf-fuel').value,
+            imageUrl: document.getElementById('bf-img').value,
+            lastParkedAddress: document.getElementById('bf-addr').value,
+            currentLat: Number(document.getElementById('bf-lat').value),
+            currentLng: Number(document.getElementById('bf-lng').value),
+            description: document.getElementById('bf-desc').value
+        };
+        try {
+            if (id) {
+                await API.put(`/api/bikes/${id}`, payload);
+                showToast('Motorcycle updated!', 'success');
+            } else {
+                await API.post('/api/bikes', payload);
+                showToast('Motorcycle added to fleet!', 'success');
+            }
+            closeBikeModal();
+            await refreshAdminData();
+        } catch (err) {
+            showToast(err.message, 'error');
+        }
+    });
+
+    async function setBikeStatus(id, status) {
+        try {
+            await API.patch(`/api/bikes/${id}/status`, { status });
+            showToast(`Bike #${id} marked ${status}.`, 'success');
+            await refreshAdminData();
+        } catch (err) {
+            showToast(err.message, 'error');
+        }
+    }
+
+    async function deleteBike(id) {
+        if (!confirm(`Delete motorcycle #${id}?`)) return;
+        try {
+            await API.del(`/api/bikes/${id}`);
+            showToast(`Motorcycle #${id} deleted.`, 'success');
+            await refreshAdminData();
+        } catch (err) {
+            showToast(err.message, 'error');
+        }
+    }
+
+    async function decideArea(bookingId, approved) {
+        try {
+            await API.post(`/api/admin/area-modifications/${bookingId}/decide`, { approved });
+            showToast(`Area modification ${approved ? 'APPROVED' : 'REJECTED'}.`, 'success');
+            await refreshAdminData();
+        } catch (err) {
+            showToast(err.message, 'error');
+        }
+    }
+
+    init();
+</script>
+</body>
+</html>

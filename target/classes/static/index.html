@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>BIKERENT — Smart Motorcycle Rental &amp; Tracking Platform</title>
+    <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+<nav class="navbar">
+    <div class="brand">
+        <div class="brand-mark">BR</div>
+        <span>BIKERENT</span>
+    </div>
+    <div class="nav-user">
+        <span class="role-pill">SELF-DRIVE MOTORCYCLES</span>
+        <button id="resume-session-btn" class="btn btn-primary btn-sm hidden">Open My Dashboard</button>
+    </div>
+</nav>
+
+<main class="container">
+    <div class="hero-grid">
+        <div>
+            <span class="role-pill">NEXT-GEN FLEET MOBILITY</span>
+            <h1 class="hero-title mt-2">
+                Rent the Motorcycle.<br>
+                <span>Ride Anywhere in Your Zone.</span>
+            </h1>
+            <p class="text-muted" style="font-size:1.05rem; max-width: 560px;">
+                Unlike ride-hailing apps, BIKERENT gives you full control of the motorcycle for your selected duration and permitted geofenced zone. Park when you're done—our pickup drivers handle collection and hub return.
+            </p>
+
+            <div class="workflow-pills">
+                <span class="workflow-pill">1. Book Available Bike</span>
+                <span class="workflow-pill">2. Select Geofence Zone</span>
+                <span class="workflow-pill">3. Live GPS &amp; Boundary Alerts</span>
+                <span class="workflow-pill">4. Park &amp; Return</span>
+                <span class="workflow-pill">5. Any Nearby Driver Collects</span>
+            </div>
+
+            <div class="grid-3 mt-3" id="public-fleet-stats">
+                <div class="stat-card">
+                    <div class="stat-label">Fleet Ready</div>
+                    <div class="stat-value accent" id="stat-available">—</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-label">Active Rentals</div>
+                    <div class="stat-value" id="stat-rented">—</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-label">Starting From</div>
+                    <div class="stat-value" id="stat-min-rate">—</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="glass-card">
+            <div class="flex gap-sm mb-2">
+                <button class="nav-tab active" id="tab-login" onclick="switchAuthTab('login')">Sign In</button>
+                <button class="nav-tab" id="tab-register" onclick="switchAuthTab('register')">Create Account</button>
+            </div>
+
+            <!-- Login Form -->
+            <form id="login-form">
+                <div class="form-group">
+                    <label class="form-label">Email Address</label>
+                    <input type="email" id="login-email" class="form-control" placeholder="customer@bikerent.com" required>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Password</label>
+                    <input type="password" id="login-password" class="form-control" placeholder="Enter password" required>
+                </div>
+                <button type="submit" class="btn btn-primary" style="width:100%;">Sign In to BIKERENT</button>
+
+                <div class="mt-3" style="border-top:1px solid var(--border-subtle); padding-top:1rem;">
+                    <div class="text-muted mb-1" style="font-size:0.8rem;">Quick 1-Click Role Demo Logins:</div>
+                    <div class="demo-btn-grid">
+                        <button type="button" class="btn btn-secondary btn-sm" onclick="demoLogin('customer@bikerent.com','cust123')">Customer (Aarav)</button>
+                        <button type="button" class="btn btn-secondary btn-sm" onclick="demoLogin('admin@bikerent.com','admin123')">Admin Dashboard</button>
+                        <button type="button" class="btn btn-secondary btn-sm" onclick="demoLogin('driver1@bikerent.com','driver123')">Driver 1 (Rohan)</button>
+                        <button type="button" class="btn btn-secondary btn-sm" onclick="demoLogin('driver2@bikerent.com','driver123')">Driver 2 (Karthik)</button>
+                    </div>
+                </div>
+            </form>
+
+            <!-- Register Form -->
+            <form id="register-form" class="hidden">
+                <div class="grid-2">
+                    <div class="form-group">
+                        <label class="form-label">Full Name</label>
+                        <input type="text" id="reg-name" class="form-control" placeholder="Priya Menon" required>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Phone Number</label>
+                        <input type="text" id="reg-phone" class="form-control" placeholder="+91-98450-12345" required>
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Email Address</label>
+                    <input type="email" id="reg-email" class="form-control" placeholder="priya@example.com" required>
+                </div>
+                <div class="grid-2">
+                    <div class="form-group">
+                        <label class="form-label">Password</label>
+                        <input type="password" id="reg-password" class="form-control" minlength="4" placeholder="Min 4 chars" required>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Account Role</label>
+                        <select id="reg-role" class="form-control" onchange="toggleDriverFields()">
+                            <option value="CUSTOMER">Customer (Rent Bikes)</option>
+                            <option value="DRIVER">Pickup Driver (Collect Bikes)</option>
+                        </select>
+                    </div>
+                </div>
+                <div id="driver-reg-fields" class="hidden">
+                    <div class="grid-2">
+                        <div class="form-group">
+                            <label class="form-label">Driving License No.</label>
+                            <input type="text" id="reg-license" class="form-control" placeholder="KA-01-2025-1122">
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">Pickup Vehicle</label>
+                            <input type="text" id="reg-vehicle" class="form-control" placeholder="Pickup Van / Scooter">
+                        </div>
+                    </div>
+                </div>
+                <button type="submit" class="btn btn-primary" style="width:100%;">Register &amp; Launch Dashboard</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- Live Fleet Preview -->
+    <section class="mt-3">
+        <div class="flex-between mb-2">
+            <div>
+                <h2>Live Motorcycle Fleet</h2>
+                <p class="text-muted">Sign in as a Customer to book any available motorcycle instantly.</p>
+            </div>
+        </div>
+        <div class="grid-3" id="public-bikes-grid"></div>
+    </section>
+</main>
+
+<script src="/js/api.js"></script>
+<script>
+    function switchAuthTab(tab) {
+        const isLogin = tab === 'login';
+        document.getElementById('tab-login').classList.toggle('active', isLogin);
+        document.getElementById('tab-register').classList.toggle('active', !isLogin);
+        document.getElementById('login-form').classList.toggle('hidden', !isLogin);
+        document.getElementById('register-form').classList.toggle('hidden', isLogin);
+    }
+
+    function toggleDriverFields() {
+        const role = document.getElementById('reg-role').value;
+        document.getElementById('driver-reg-fields').classList.toggle('hidden', role !== 'DRIVER');
+    }
+
+    async function demoLogin(email, password) {
+        document.getElementById('login-email').value = email;
+        document.getElementById('login-password').value = password;
+        await performLogin(email, password);
+    }
+
+    async function performLogin(email, password) {
+        try {
+            const auth = await API.post('/api/auth/login', { email, password });
+            API.saveSession(auth);
+            showToast(`Welcome back, ${auth.user.name}!`, 'success');
+            redirectByRole(auth.user.role);
+        } catch (err) {
+            showToast(err.message, 'error');
+        }
+    }
+
+    document.getElementById('login-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        await performLogin(
+            document.getElementById('login-email').value,
+            document.getElementById('login-password').value
+        );
+    });
+
+    document.getElementById('register-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        try {
+            const payload = {
+                name: document.getElementById('reg-name').value,
+                email: document.getElementById('reg-email').value,
+                password: document.getElementById('reg-password').value,
+                phone: document.getElementById('reg-phone').value,
+                role: document.getElementById('reg-role').value,
+                licenseNumber: document.getElementById('reg-license').value,
+                vehicleInfo: document.getElementById('reg-vehicle').value
+            };
+            const auth = await API.post('/api/auth/register', payload);
+            API.saveSession(auth);
+            showToast('Account created successfully!', 'success');
+            redirectByRole(auth.user.role);
+        } catch (err) {
+            showToast(err.message, 'error');
+        }
+    });
+
+    async function loadPublicFleet() {
+        const existingUser = API.getUser();
+        if (existingUser && API.getToken()) {
+            const btn = document.getElementById('resume-session-btn');
+            btn.classList.remove('hidden');
+            btn.textContent = `Open ${existingUser.role} Dashboard (${existingUser.name.split(' ')[0]})`;
+            btn.onclick = () => redirectByRole(existingUser.role);
+        }
+
+        try {
+            const bikes = await API.get('/api/bikes');
+            const available = bikes.filter(b => b.status === 'AVAILABLE').length;
+            const rented = bikes.filter(b => b.status === 'RENTED').length;
+            const minRate = bikes.length ? Math.min(...bikes.map(b => b.hourlyRate)) : 0;
+            document.getElementById('stat-available').textContent = available;
+            document.getElementById('stat-rented').textContent = rented;
+            document.getElementById('stat-min-rate').textContent = `₹${minRate}/hr`;
+
+            document.getElementById('public-bikes-grid').innerHTML = bikes.slice(0, 6).map(b => `
+                <div class="bike-card">
+                    <img class="bike-card-img" src="${b.imageUrl || '/images/bike-sport.svg'}" alt="${b.modelName}">
+                    <div class="bike-card-body">
+                        <div class="bike-card-header">
+                            <div>
+                                <div class="text-muted" style="font-size:0.75rem;">${b.brand}</div>
+                                <h3>${b.modelName}</h3>
+                            </div>
+                            <span class="${badgeClass(b.status)}">${b.status.replace('_',' ')}</span>
+                        </div>
+                        <div class="bike-meta">
+                            <span>Reg: <strong>${b.registrationNumber}</strong></span>
+                            <span>${b.engineCc ? b.engineCc + 'cc' : 'EV'} · ${b.fuelType}</span>
+                        </div>
+                        <div class="flex-between mt-1">
+                            <div class="bike-price">₹${b.hourlyRate}<span class="text-muted" style="font-size:0.8rem;">/hr</span></div>
+                            <button class="btn btn-secondary btn-sm" onclick="demoLogin('customer@bikerent.com','cust123')">Demo Book</button>
+                        </div>
+                    </div>
+                </div>
+            `).join('');
+        } catch (err) {
+            showToast('Could not load fleet preview: ' + err.message, 'error');
+        }
+    }
+
+    loadPublicFleet();
+</script>
+</body>
+</html>
